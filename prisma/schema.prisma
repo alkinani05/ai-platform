@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+enum QuestionType {
+  MCQ
+  TF
+  SHORT_ANSWER
+  CODE
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum AttendanceMethod {
+  QR
+  LINK
+}
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  passwordHash  String
+  role          Role      @default(STUDENT)
+  name          String
+  image         String?
+  createdAt     DateTime  @default(now())
+
+  studentProfile StudentProfile?
+  createdSessions AttendanceSession[] // Admin only
+  examAttempts    ExamAttempt[]
+}
+
+model StudentProfile {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id])
+  academicId    String    @unique // LX001
+  qrCodeData    String    // Signed secret for personal QR
+  
+  attendance    AttendanceRecord[]
+}
+
+model Subject {
+  id            String    @id @default(cuid())
+  nameAr        String
+  nameEn        String
+  code          String?   @unique
+  color         String?   // For UI theming
+
+  topics        Topic[]
+  exams         Exam[]
+  materials     Material[]
+  attendanceSessions AttendanceSession[]
+  announcements Announcement[]
+  timetableEntries TimetableEntry[]
+}
+
+model Topic {
+  id            String    @id @default(cuid())
+  subjectId     String
+  subject       Subject   @relation(fields: [subjectId], references: [id])
+  nameAr        String
+  nameEn        String
+
+  questions     Question[]
+}
+
+model Question {
+  id            String    @id @default(cuid())
+  topicId       String?
+  topic         Topic?    @relation(fields: [topicId], references: [id])
+  type          QuestionType
+  content       String    // The question text
+  options       Json?     // For MCQ: ["Option A", "Option B", ...]
+  correctAnswer String    // For auto grading
+  difficulty    Difficulty @default(MEDIUM)
+  
+  examQuestions ExamQuestion[]
+}
+
+model Exam {
+  id            String    @id @default(cuid())
+  subjectId     String
+  subject       Subject   @relation(fields: [subjectId], references: [id])
+  title         String
+  description   String?
+  durationMinutes Int
+  passingScore  Int       @default(50)
+  
+  isVisible     Boolean   @default(false)
+  startsAt      DateTime?
+  endsAt        DateTime?
+
+  questions     ExamQuestion[]
+  attempts      ExamAttempt[]
+}
+
+model ExamQuestion {
+  id            String    @id @default(cuid())
+  examId        String
+  exam          Exam      @relation(fields: [examId], references: [id])
+  questionId    String
+  question      Question  @relation(fields: [questionId], references: [id])
+  order         Int       @default(0)
+
+  @@unique([examId, questionId])
+}
+
+model ExamAttempt {
+  id            String    @id @default(cuid())
+  examId        String
+  exam          Exam      @relation(fields: [examId], references: [id])
+  studentId     String
+  student       User      @relation(fields: [studentId], references: [id])
+  
+  startedAt     DateTime  @default(now())
+  completedAt   DateTime?
+  score         Float?
+  
+  answers       AttemptAnswer[]
+}
+
+model AttemptAnswer {
+  id            String    @id @default(cuid())
+  attemptId     String
+  attempt       ExamAttempt @relation(fields: [attemptId], references: [id])
+  questionId    String
+  // We don't verify FK to Question to verify strict attempts, but could
+  
+  answerText    String?
+  isCorrect     Boolean?
+  score         Float?    // Partial credit
+}
+
+model AttendanceSession {
+  id            String    @id @default(cuid())
+  subjectId     String
+  subject       Subject   @relation(fields: [subjectId], references: [id])
+  createdBy     String
+  admin         User      @relation(fields: [createdBy], references: [id])
+  
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+  isActive      Boolean   @default(true)
+  sessionToken  String    @unique // For URL link mode
+  
+  records       AttendanceRecord[]
+}
+
+model AttendanceRecord {
+  id            String    @id @default(cuid())
+  sessionId     String
+  session       AttendanceSession @relation(fields: [sessionId], references: [id])
+  studentId     String
+  student       StudentProfile @relation(fields: [studentId], references: [id])
+  
+  scannedAt     DateTime  @default(now())
+  method        AttendanceMethod
+  ipHash        String?
+  deviceHash    String?
+
+  @@unique([sessionId, studentId])
+}
+
+model Announcement {
+  id            String    @id @default(cuid())
+  subjectId     String
+  subject       Subject   @relation(fields: [subjectId], references: [id])
+  title         String
+  content       String
+  createdAt     DateTime  @default(now())
+}
+
+model Material {
+  id            String    @id @default(cuid())
+  subjectId     String
+  subject       Subject   @relation(fields: [subjectId], references: [id])
+  title         String
+  fileUrl       String
+  type          String    // PDF, DOC, LINK
+  createdAt     DateTime  @default(now())
+}
+
+model TimetableEntry {
+  id            String    @id @default(cuid())
+  day           String    // Sunday, Monday...
+  subjectId     String?
+  subject       Subject?  @relation(fields: [subjectId], references: [id])
+  customLabel   String?   // "Labs" or if no subject relation
+  startTime     String    // "10:00"
+  endTime       String    // "11:30"
+  location      String?
+}

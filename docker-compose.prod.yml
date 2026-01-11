@@ -1,0 +1,36 @@
+services:
+  ai-app:
+    container_name: ai-platform-web
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3010:3000"
+    environment:
+      - DATABASE_URL=postgresql://ai_user:ai_secure_pass_2026@ai-db:5432/ai_platform?schema=public
+      - NEXTAUTH_URL=http://ai.45.156.84.161.nip.io
+      - NEXTAUTH_SECRET=changeme_to_random_secret_in_prod_please_12345
+    depends_on:
+      - ai-db
+    networks:
+      - ai-net
+
+  ai-db:
+    container_name: ai-platform-db
+    image: postgres:15-alpine
+    restart: unless-stopped
+    ports:
+      - "5436:5432"
+    environment:
+      - POSTGRES_USER=ai_user
+      - POSTGRES_PASSWORD=ai_secure_pass_2026
+      - POSTGRES_DB=ai_platform
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    networks:
+      - ai-net
+
+networks:
+  ai-net:
+    driver: bridge
